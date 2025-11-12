@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Beats by Dr. Dre – Survey Analysis Dashboard</title>
+<style>
+  :root{
+    --bg:#f6f7fb; --card:#fff; --border:#e5e7eb; --text:#111827; --muted:#6b7280;
+    --primary:#6c63ff; --gray:#c7c9d1; --red:#ef4444; --gold:#fbbf24;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,Segoe UI,Roboto,Apple SD Gothic Neo}
+  .container{max-width:1100px;margin:24px auto;padding:0 16px}
+  h1{font-size:28px;margin:0 0 6px;font-weight:800}
+  .muted{color:var(--muted)}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  .pad{padding:16px}
+  .recommend{background:#e8f0ff;border-color:#c7dafc}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .tab{display:flex;align-items:center;gap:6px;padding:10px 14px;border-radius:12px;border:1px solid var(--border);background:#fff;color:#4b5563;font-weight:700;cursor:pointer}
+  .tab.active{background:#111827;color:#fff;border-color:#111827}
+  .section{margin-top:14px}
+
+  /* KPI */
+  .kpis{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin:12px 0 4px}
+  .kpi{padding:16px;text-align:center;border-radius:12px;border:1px solid var(--border);background:#fafafa}
+  .kpi .v{font-size:32px;font-weight:900;color:#4f46e5}
+  .kpi .k{font-size:15px;color:#4b5563}
+
+  /* Survey: 카드 간격 좁힘 */
+  .grid2--tight{display:grid;gap:4px;grid-template-columns:1fr 1fr}
+
+  .pill{background:#fafafa;border:1px solid var(--border);border-radius:12px;padding:16px;text-align:center}
+  .pill .big{font-size:22px;font-weight:800}
+
+  /* 설명문 — 1.5배 줄임(더 작게) & 그래프와 간격 띄우기 */
+  .note--survey{margin-top:24px;font-size:16px;color:var(--muted)}
+  .note--general{margin-top:28px;font-size:13px;color:var(--muted)}
+
+  /* 수평 프로그레스바(설문 요약용) — 보이지 않던 문제 FIX */
+  .hbar{
+    display:grid;
+    grid-template-columns:140px 1fr 64px; /* 라벨 / 막대 / 퍼센트 */
+    gap:10px;
+    align-items:center;
+    margin:10px 0;
+  }
+  .hbar .label{font-weight:700;color:#374151}
+  .hbar .bar{
+    height:18px;
+    min-width:260px;             /* 최소폭 확보 */
+    background:#eef0f6;
+    border:1px solid #e5e7eb;
+    border-radius:999px;
+    overflow:hidden;
+  }
+  .hbar .fill{height:100%;background:var(--primary)}
+  .hbar .pct{width:64px;text-align:right;font-weight:800;color:#111827}
+  .panel-title{font-weight:700;color:#374151;margin-bottom:8px;font-size:16px}
+
+  /* 세로 막대 공통 (SVG) */
+  .ax { stroke:#d1d5db; stroke-width:1 }
+  .gridY { stroke:#eef0f3; stroke-width:1 }
+  .lbl { fill:#374151; font-size:12px }
+  .val { fill:#111827; font-size:12px; font-weight:800 }
+  .chart{ margin-bottom:26px }
+</style>
+</head>
+<body>
+  <div class="container">
+    <h1>Beats by Dr. Dre Survey Analysis Dashboard</h1>
+    <p class="muted">Created by MJ</p>
+
+    <div class="card pad recommend">
+      <h3 style="margin:0 0 8px;font-size:18px">Final Recommendations</h3>
+      <ul style="margin:0 0 0 18px">
+        <li>Launch a new High Fidelity wireless speaker product</li>
+        <li>Focus on premium sound quality, long battery life, and innovative design</li>
+        <li>Target the 18–34 age group, with a strong focus on the 18–24 demographic</li>
+        <li>Set price point between $100–$300, with options for higher-end models</li>
+        <li>Emphasize brand reputation and features in marketing efforts</li>
+        <li>Leverage online marketplaces for distribution; strong presence on Amazon</li>
+      </ul>
+    </div>
+
+    <div class="card pad" style="margin-top:14px">
+      <div class="tabs" id="tabs"></div>
+    </div>
+
+    <div id="sections" class="section"></div>
+  </div>
+
+<script>
+/* ---------------- Data ---------------- */
+const surveyKPIs=[
+  {k:'Total Respondents',v:'900'},
+  {k:'Speaker Owners',v:'264'},
+  {k:'Ages 18–24',v:'85%'}
+];
+const ageData=[
+  {label:'18–24',value:84.8},{label:'25–34',value:10.2},{label:'35–44',value:3.4},
+  {label:'45–54',value:1.1},{label:'55–64',value:0.4},
+];
+const genderData=[
+  {label:'Female',value:55.7},{label:'Male',value:40.9},{label:'Other',value:3.4},
+];
+const incomeData=[
+  {label:'<$25k',value:28.0},{label:'$25–50k',value:34.5},{label:'$50–75k',value:22.1},
+  {label:'$75–100k',value:10.2},{label:'>$100k',value:5.2},
+];
+
+const featureData=[
+  {label:'Sound Quality',value:97},{label:'Price',value:92},{label:'Battery Life',value:88},
+  {label:'Connectivity',value:85},{label:'Durability',value:78},{label:'Design/Looks',value:52},
+];
+const purchaseFactors=[
+  {label:'Price',value:86},{label:'Online Reviews',value:82},{label:'Brand Rep.',value:80},
+  {label:'Features',value:72},{label:'Expert Rev.',value:68},{label:'Friend/Family',value:64},
+  {label:'Advertising',value:42},
+];
+const pricePref=[
+  {label:'<$50',value:37.1},{label:'$50–$100',value:43.6},{label:'$100–$200',value:15.9},
+  {label:'$200–$300',value:2.7},{label:'>$300',value:0.8},
+];
+const channels=[
+  {label:'Online Marketplaces',value:71.6},{label:'Brand Websites',value:15.5},
+  {label:'Electronics Stores',value:9.1},{label:'Department Stores',value:3.8},
+];
+const brandRecog=[
+  {label:'JBL',value:70.5},{label:'Bose',value:47.0},{label:'Sony',value:25.4},
+  {label:'Samsung',value:14.4},{label:'Beats',value:4.5},
+];
+
+const C={primary:'#6c63ff',gray:'#c7c9d1',red:'#ef4444',gold:'#fbbf24'};
+
+/* -------------- UTIL -------------- */
+const $=(s,r=document)=>r.querySelector(s);
+const el=(t,a={},...c)=>{
+  const n=document.createElement(t);
+  for(const[k,v]of Object.entries(a)){
+    if(k==='class')n.className=v;
+    else if(k.startsWith('on'))n.addEventListener(k.slice(2).toLowerCase(),v);
+    else n.setAttribute(k,v);
+  }
+  c.forEach(x=>n.append(x?.nodeType?x:document.createTextNode(x)));
+  return n;
+};
+
+/* ---------------- Survey horizontal bars ---------------- */
+function HBar(label,pct){
+  const row=el('div',{class:'hbar'});
+  row.append(
+    el('div',{class:'label'},label),
+    (()=>{const w=el('div',{class:'bar'});w.append(el('div',{class:'fill',style:`width:${pct}%`}));return w;})(),
+    el('div',{class:'pct'},pct+'%')
+  );
+  return row;
+}
+function Panel(title,list){
+  const card=el('div',{class:'card pad'});
+  card.append(el('div',{class:'panel-title'},title));
+  list.forEach(d=>card.append(HBar(d.label,d.value)));
+  return card;
+}
+
+/* ---------------- SVG vertical bars (공통) ---------------- */
+function svgVBars(rows,{width=980,height=340,margin={t:16,r:10,b:96,l:44},colorFn=()=>C.primary,maxValue=null,showGrid=true,barScale=0.9}={}){
+  const max=maxValue??Math.max(...rows.map(r=>+r.value||0),1);
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
+  svg.setAttribute('width','100%');svg.setAttribute('height',height);
+  svg.classList.add('chart');
+  const innerW=width-margin.l-margin.r,innerH=height-margin.t-margin.b;
+  const step=innerW/rows.length,barW=Math.min(72,step*barScale);
+
+  if(showGrid){
+    [0,25,50,75,100].forEach(p=>{
+      const y=margin.t+innerH-innerH*(p/(max||100));
+      const g=document.createElementNS(svg.namespaceURI,'line');
+      g.setAttribute('x1',margin.l);g.setAttribute('x2',margin.l+innerW);
+      g.setAttribute('y1',y);g.setAttribute('y2',y);g.setAttribute('class','gridY');svg.appendChild(g);
+      const yt=document.createElementNS(svg.namespaceURI,'text');
+      yt.setAttribute('x',margin.l-12);yt.setAttribute('y',y+4);yt.setAttribute('text-anchor','end');yt.setAttribute('class','lbl');yt.textContent=p+'%';svg.appendChild(yt);
+    });
+  }
+  const base=document.createElementNS(svg.namespaceURI,'line');
+  base.setAttribute('x1',margin.l);base.setAttribute('y1',margin.t+innerH);
+  base.setAttribute('x2',margin.l+innerW);base.setAttribute('y2',margin.t+innerH);
+  base.setAttribute('class','ax');svg.appendChild(base);
+
+  rows.forEach((r,i)=>{
+    const v=+r.value||0,h=innerH*(v/max),cx=margin.l+step*i+step/2,y=margin.t+innerH-h;
+    const rect=document.createElementNS(svg.namespaceURI,'rect');
+    rect.setAttribute('x',cx-barW/2);rect.setAttribute('y',y);
+    rect.setAttribute('width',barW);rect.setAttribute('height',h);
+    rect.setAttribute('rx',8);rect.setAttribute('fill',colorFn(r,i));svg.appendChild(rect);
+
+    const val=document.createElementNS(svg.namespaceURI,'text');
+    val.setAttribute('x',cx);val.setAttribute('y',y-8);
+    val.setAttribute('text-anchor','middle');val.setAttribute('class','val');
+    val.textContent=v+'%';svg.appendChild(val);
+
+    const lbl=document.createElementNS(svg.namespaceURI,'text');
+    lbl.setAttribute('x',cx);lbl.setAttribute('y',margin.t+innerH+30);
+    lbl.setAttribute('text-anchor','middle');lbl.setAttribute('class','lbl');
+    lbl.setAttribute('transform',`rotate(-28 ${cx} ${margin.t+innerH+30})`);
+    lbl.textContent=r.label;svg.appendChild(lbl);
+  });
+  return svg;
+}
+
+/* ---------------- Sections ---------------- */
+function Section_SurveyDetails(){
+  const kpi=el('div',{class:'kpis'},
+    ...surveyKPIs.map(d=>el('div',{class:'kpi'},el('div',{class:'v'},d.v),el('div',{class:'k'},d.k)))
+  );
+  const row1=el('div',{class:'grid2--tight',style:'margin-top:12px'},
+    Panel('Age Distribution',ageData),
+    Panel('Gender Split',genderData)
+  );
+  const row2=el('div',{style:'margin-top:8px'},Panel('Household Income',incomeData));
+  return el('div',{},kpi,row1,row2,el('p',{class:'note--survey'},'Young, digitally-native audience; design and messaging should resonate with Gen Z.'));
+}
+function Section_ImportantFeatures(){
+  const box=el('div',{class:'card pad'},el('div',{class:'panel-title'},'Most Important Features'));
+  box.append(svgVBars(featureData,{maxValue:100,colorFn:(_,i)=>i<3?C.primary:C.gray}));
+  return el('div',{},box,el('p',{class:'note--general'},'Top 3 = Sound Quality, Price, Battery Life.'));
+}
+function Section_PurchaseFactors(){
+  const box=el('div',{class:'card pad'},el('div',{class:'panel-title'},'Purchase Decision Factors'));
+  box.append(svgVBars(purchaseFactors,{maxValue:100,colorFn:(r)=>r.value>=70?C.primary:C.gray}));
+  return el('div',{},box,el('p',{class:'note--general'},'Reviews > Ads. Allocate ~70% to seeding, influencers, and review generation.'));
+}
+function Section_PricePreferences(){
+  const box=el('div',{class:'card pad'},el('div',{class:'panel-title'},'Price Point Preferences'));
+  box.append(svgVBars(pricePref,{maxValue:100,colorFn:(_,i)=>i<2?C.primary:C.gray}));
+  const pills=el('div',{class:'grid2',style:'display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px'},
+    el('div',{class:'pill'},el('div',{class:'big'},'80.7%'),el('div',{class:'muted'},'Spent Under $100')),
+    el('div',{class:'pill'},el('div',{class:'big'},'43.6%'),el('div',{class:'muted'},'Sweet Spot: $50–$100')),
+    el('div',{class:'pill'},el('div',{class:'big',style:'color:var(--red)'},'3.5%'),el('div',{class:'muted'},'Premium ($200+)'))
+  );
+  return el('div',{},box,pills,el('p',{class:'note--general'},'If targeting $200–300, consider dual-tier: e.g., $149 base + $299 Pro.'));
+}
+function Section_PurchaseChannels(){
+  const box=el('div',{class:'card pad'},el('div',{class:'panel-title'},'Purchasing Channel Preferences'));
+  box.append(svgVBars(channels,{maxValue:100}));
+  return el('div',{},box,el('p',{class:'note--general'},'Online marketplaces dominate. Keep Apple Store halo; optimize Amazon for reach & reviews.'));
+}
+function Section_BrandRecognition(){
+  const box=el('div',{class:'card pad'},el('div',{class:'panel-title'},'Brand Recognition'));
+  box.append(svgVBars(brandRecog,{maxValue:100,colorFn:(r)=>r.label==='Beats'?C.gold:(r.label==='JBL'?C.red:C.gray)}));
+  return el('div',{},box,el('p',{class:'note--general'},'JBL 70.5% vs Beats 4.5%. Position as “the speaker for music lovers”.'));
+}
+
+/* ---------------- Tabs / Router ---------------- */
+const tabs=[
+  {key:'survey',label:'Survey Details',icon:'👥',render:Section_SurveyDetails},
+  {key:'features',label:'Important Features',icon:'⭐',render:Section_ImportantFeatures},
+  {key:'factors',label:'Purchase Factors',icon:'📊',render:Section_PurchaseFactors},
+  {key:'price',label:'Price Preferences',icon:'💲',render:Section_PricePreferences},
+  {key:'channels',label:'Purchase Channels',icon:'🛒',render:Section_PurchaseChannels},
+  {key:'brand',label:'Brand Recognition',icon:'🧠',render:Section_BrandRecognition},
+];
+
+function renderTabs(active){
+  const w=$('#tabs'); w.innerHTML='';
+  tabs.forEach(t=>w.append(
+    el('button',{class:'tab'+(active===t.key?' active':''),onclick:()=>navigate(t.key)},
+      el('span',{},t.icon),' ',el('span',{},t.label)
+    )
+  ));
+}
+function renderSection(active){
+  const box=$('#sections'); box.innerHTML='';
+  const t=tabs.find(x=>x.key===active)??tabs[0];
+  box.append(t.render());
+}
+function navigate(key){
+  history.replaceState(null,'','#'+key);
+  renderTabs(key); renderSection(key);
+}
+
+/* Init */
+window.addEventListener('DOMContentLoaded',()=>{
+  navigate(location.hash.replace('#','')||'survey');
+});
+</script>
+</body>
+</html>
